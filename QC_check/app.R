@@ -29,7 +29,8 @@ ui <- dashboardPage(
       menuItem("Chromatograms",
                tabName = "Chromatograms", icon = icon("chart-simple")),
       menuItem("Shared Proteins", tabName = "shared_proteins", icon = icon("share"
-      ))
+      )),
+      menuItem("DIA-NN Results", tabName = "diann", icon = icon("dna"))
      
     ),
     dateRangeInput(
@@ -80,8 +81,25 @@ ui <- dashboardPage(
             fluidPage(
               box(title = "Overlap Plot",
                   plotOutput('overlap_plot',brush = "plot_brush"))
-)
-)
+            )
+    ),
+
+    ### DIA-NN Results Tab ###
+    tabItem(tabName = "diann",
+            h1("DIA-NN QC Metrics"),
+            fluidRow(
+              box(title = "Protein Groups Identified",
+                  plotlyOutput("diann_protein_plot")),
+              box(title = "Peptides Identified",
+                  plotlyOutput("diann_peptide_plot"))
+            ),
+            fluidRow(
+              box(title = "Precursor Q-Value Distribution",
+                  plotlyOutput("diann_qvalue_plot")),
+              box(title = "Precursor Quantity Distribution",
+                  plotlyOutput("diann_quantity_plot"))
+            )
+    )
 )
 )
 )
@@ -253,9 +271,68 @@ output$overlap_plot <- renderPlot({
 
 #observeEvent(input$new_data, {
  # system2("sh ../hek_lf.sh")
-  
-  
+
+
 #})
+
+### DIA-NN Tab ###
+
+  diann_protein <- reactive({
+    sql_query(input$date_range[[1]], input$date_range[[2]], "diann_protein")
+  })
+  diann_peptide <- reactive({
+    sql_query(input$date_range[[1]], input$date_range[[2]], "diann_peptide")
+  })
+
+  output$diann_protein_plot <- renderPlotly({
+    counts <- diann_protein() %>%
+      dplyr::group_by(Filename, Date) %>%
+      dplyr::summarise(n = n(), .groups = "drop")
+
+    p <- counts %>%
+      ggplot(aes(as.Date(Date), n)) +
+      geom_point(aes(text = Filename)) +
+      geom_line() +
+      xlab("Date") +
+      ylab("Protein Groups")
+
+    plotly::ggplotly(p)
+  })
+
+  output$diann_peptide_plot <- renderPlotly({
+    counts <- diann_peptide() %>%
+      dplyr::group_by(Filename, Date) %>%
+      dplyr::summarise(n = n(), .groups = "drop")
+
+    p <- counts %>%
+      ggplot(aes(as.Date(Date), n)) +
+      geom_point(aes(text = Filename)) +
+      geom_line() +
+      xlab("Date") +
+      ylab("Peptides")
+
+    plotly::ggplotly(p)
+  })
+
+  output$diann_qvalue_plot <- renderPlotly({
+    p <- diann_peptide() %>%
+      ggplot(aes(Q.Value, color = Filename)) +
+      geom_density() +
+      xlab("Precursor Q-Value") +
+      theme(legend.position = "none")
+
+    plotly::ggplotly(p)
+  })
+
+  output$diann_quantity_plot <- renderPlotly({
+    p <- diann_peptide() %>%
+      ggplot(aes(log2(Precursor.Quantity + 1), color = Filename)) +
+      geom_density() +
+      xlab("log2(Precursor Quantity + 1)") +
+      theme(legend.position = "none")
+
+    plotly::ggplotly(p)
+  })
 
 }
 
